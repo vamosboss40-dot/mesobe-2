@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   IconCheck,
@@ -13,6 +13,12 @@ import {
   IconX,
 } from "@tabler/icons-react";
 
+import { AdsgramTaskCard } from "@/components/earn/AdsgramTaskCard";
+import { showAd } from "@/lib/adsgram";
+import { melonApi, useMelonStatus } from "@/lib/melon";
+
+import type { AdType, MelonStatus } from "../../shared/adsgram";
+
 export function meta() {
   return [
     { title: "Watch & Earn · Melon Earn V2" },
@@ -21,9 +27,9 @@ export function meta() {
 }
 
 const adOffers = [
-  { name: "Adsgram Rewards", reward: 40 },
-  { name: "Adsgram Int", reward: 30 },
-];
+  { adType: "reward", name: "Adsgram Rewards", reward: 40 },
+  { adType: "int", name: "Adsgram Int", reward: 30 },
+] as const;
 
 const missions = [
   { name: "Watch 50 ads", progress: "0/50 ads", reward: "+2000 MELON" },
@@ -31,9 +37,112 @@ const missions = [
   { name: "Invite 200 ads", progress: "0/200 ads", reward: "+10000 MELON" },
 ];
 
+function formatRemaining(ms: number) {
+  const total = Math.ceil(ms / 1000);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours
+    ? `${hours}h ${minutes}m`
+    : `${minutes}:${seconds}`;
+}
+
 export default function EarnRoute() {
   const [message, setMessage] = useState("");
   const [softLight, setSoftLight] = useState(false);
+  const [playing, setPlaying] = useState<AdType | null>(null);
+  const [now, setNow] = useState(0);
+  // A ref locks synchronously, so a double tap cannot pass before re-render.
+  const isAdPlaying = useRef(false);
+  const taskSession = useRef<Promise<string | null>>(Promise.resolve(null));
+  const { data: status, error, refetch } = useMelonStatus();
+
+  // Server time, so changing the phone clock does not skip a cooldown.
+  const serverNow = status ? status.serverNow + Math.max(0, now - status.receivedAt) : 0;
+  const taskWait = status ? status.nextTaskAvailableAt - serverNow : 0;
+  const resetTimes = status
+    ? [status.nextTaskAvailableAt, status.offers.reward.resetsAt, status.offers.int.resetsAt]
+    : [];
+  const hasTimer = resetTimes.some((time) => time !== null && time > serverNow);
+
+  useEffect(() => {
+    if (!hasTimer) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      clearInterval(timer);
+      void refetch();
+    };
+  }, [hasTimer, refetch]);
+
+  async function confirmReward(adType: AdType, sessionId: string) {
+    setMessage("Verifying your reward…");
+    if (status?.debug) await melonApi("confirm", { adType });
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const next = await melonApi<MelonStatus>(`status?sessionId=${sessionId}`);
+      if (next.sessionStatus === "credited") {
+        await refetch();
+        setMessage(`+${next.offers[adType].reward} MELON added.`);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    await refetch();
+    setMessage("Reward not confirmed yet. Check your balance shortly.");
+  }
+
+  async function watch(adType: "reward" | "int") {
+    if (isAdPlaying.current) return;
+    if (!status) {
+      setMessage(error?.message ?? "Loading your rewards…");
+      return;
+    }
+    const offer = status.offers[adType];
+    if (!offer.blockId) {
+      setMessage("This ad is not set up yet.");
+      return;
+    }
+
+    isAdPlaying.current = true;
+    setPlaying(adType);
+    let sessionId: string | undefined;
+    try {
+      ({ sessionId } = await melonApi<{ sessionId: string }>("session", { adType }));
+      try {
+        await showAd(offer.blockId, status.debug);
+      } catch {
+        await melonApi("session", { cancelSessionId: sessionId });
+        setMessage("No ad was completed, so no reward. Try again shortly.");
+        return;
+      }
+      await confirmReward(adType, sessionId);
+    } catch (failure) {
+      setMessage((failure as Error).message);
+      await refetch();
+    } finally {
+      isAdPlaying.current = false;
+      setPlaying(null);
+    }
+  }
+
+  function startTask() {
+    if (isAdPlaying.current) return;
+    taskSession.current = melonApi<{ sessionId: string }>("session", { adType: "task" })
+      .then(({ sessionId }) => sessionId)
+      .catch((failure: Error) => {
+        setMessage(failure.message);
+        return null;
+      });
+  }
+
+  async function rewardTask() {
+    try {
+      const sessionId = await taskSession.current;
+      if (sessionId) await confirmReward("task", sessionId);
+    } catch (failure) {
+      setMessage((failure as Error).message);
+    }
+  }
 
   return (
     <main className={`melon-app ${softLight ? "melon-soft" : ""}`}>
@@ -63,24 +172,37 @@ export default function EarnRoute() {
             <div><span className="step-melon">🍉</span><span>3. Get MELON</span></div>
           </section>
 
+          {error && <p className="ad-unavailable" role="status">{error.message}</p>}
+
           <section className="ad-offers" aria-label="Ad offers">
-            {adOffers.map(({ name, reward }) => (
-              <article className="ad-offer" key={name}>
-                <span className="ad-status" aria-hidden="true" />
-                <div className="adsgram-logo" aria-hidden="true">A</div>
-                <div className="ad-offer-info"><h3>{name}</h3><p>0/25 watched · 12h</p><span className="task-reward"><IconCoin size={17} /> +{reward}</span></div>
-                <span className="ad-tag">AD</span>
-                <button className="watch-button" onClick={() => setMessage("No task ad is available right now. Try again shortly.")}>Watch ads</button>
-              </article>
-            ))}
+            {adOffers.map(({ adType, name, reward }) => {
+              const offer = status?.offers[adType];
+              const wait = offer?.resetsAt ? offer.resetsAt - serverNow : 0;
+              return (
+                <article className="ad-offer" key={adType}>
+                  <span className="ad-status" aria-hidden="true" />
+                  <div className="adsgram-logo" aria-hidden="true">A</div>
+                  <div className="ad-offer-info"><h3>{name}</h3><p>{offer?.used ?? 0}/{offer?.cap ?? 25} watched · 12h</p><span className="task-reward"><IconCoin size={17} /> +{reward}</span></div>
+                  <span className="ad-tag">AD</span>
+                  <button className="watch-button" disabled={!status || playing !== null || wait > 0} aria-busy={playing === adType} onClick={() => watch(adType)}>
+                    {playing === adType ? "Loading…" : wait > 0 ? formatRemaining(wait) : "Watch ads"}
+                  </button>
+                </article>
+              );
+            })}
           </section>
 
-          <section className="ad-task-card">
-            <div className="ad-task-heading"><span className="task-play"><IconPlayerPlay size={24} /></span><div><h3>Adsgram Task</h3><p>No limit · 2-minute break after each reward</p></div><span className="task-reward"><IconCoin size={17} /> +20</span></div>
-            <div className="ad-task-steps">1. Watch ads&nbsp; → &nbsp;2. Continue&nbsp; → &nbsp;3. +20 MELON</div>
-            <div className="ad-preview"><div className="ad-placeholder" /><div className="ad-preview-copy"><span>+20 MELON · Watch ads, then Continue</span></div><button className="watch-button" onClick={() => setMessage("No task ad is available right now. Try again shortly.")}>Watch ads</button></div>
-            <p className="ad-unavailable">No task ad is available right now. Try again shortly.</p>
-          </section>
+          <AdsgramTaskCard
+            blockId={status?.offers.task.blockId ?? ""}
+            debug={status?.debug ?? false}
+            reward={20}
+            cooldownLabel={taskWait > 0 ? formatRemaining(taskWait) : null}
+            disabled={!status || playing !== null}
+            notice={status && !status.offers.task.blockId ? "Task ads are not set up yet." : null}
+            onStart={startTask}
+            onReward={rewardTask}
+            onFallback={watch}
+          />
 
           <section className="missions">
             <h3 className="mission-heading"><span />Missions</h3>
