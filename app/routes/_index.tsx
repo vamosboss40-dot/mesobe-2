@@ -6,6 +6,8 @@ import {
   IconTicket, IconTrophy, IconUser, IconUsers, IconX,
 } from "@tabler/icons-react";
 
+import { melonToUsdt, useMelonStatus } from "@/lib/melon";
+
 export function meta() {
   return [
     { title: "Melon Earn V2" },
@@ -25,6 +27,8 @@ export default function HomeRoute() {
   const [message, setMessage] = useState("");
   const [code, setCode] = useState("");
   const [softLight, setSoftLight] = useState(false);
+
+  const balance = useMelonStatus().data?.balance;
 
   const comingSoon = (name: string) => setMessage(`${name} is coming soon.`);
 
@@ -46,8 +50,8 @@ export default function HomeRoute() {
 
           <section className="balance-card">
             <div className="balance-head"><span>TOTAL BALANCE</span><span className="fresh">V2 · FRESH START</span></div>
-            <div className="balance">300</div>
-            <div className="currency"><span className="melon-icon">🍉</span><span>MELON</span><span className="dollar">$ 0.00150</span></div>
+            <div className="balance">{balance?.toLocaleString("en-US") ?? "—"}</div>
+            <div className="currency"><span className="melon-icon">🍉</span><span>MELON</span><span className="dollar">$ {balance === undefined ? "—" : melonToUsdt(balance).toFixed(5)}</span></div>
             <p className="exchange-rate">2,000 MELON = 0.01 USDT</p>
             <div className="quick-actions">
               <button onClick={() => comingSoon("Earn")}><span className="action-icon active"><IconPlayerPlay /></span><span>Earn</span></button>

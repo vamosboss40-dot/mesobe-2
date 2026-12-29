@@ -24,6 +24,18 @@ services:
           property: connectionString
       - key: BETTER_AUTH_SECRET
         generateValue: true
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ADSGRAM_REWARD_SECRET
+        sync: false
+      - key: ADSGRAM_REWARD_BLOCK_ID
+        sync: false
+      - key: ADSGRAM_INT_BLOCK_ID
+        sync: false
+      - key: ADSGRAM_TASK_BLOCK_ID
+        sync: false
+      - key: ADSGRAM_DEBUG
+        value: "false"
 
 databases:
   - name: mesob-coin-db

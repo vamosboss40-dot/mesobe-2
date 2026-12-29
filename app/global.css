@@ -379,3 +379,12 @@
 @media (max-width: 420px) { .header-label { display: none; }.fresh { font-size: 10px; } }
 @media (max-width: 380px) { .content { padding-left: 14px; padding-right: 14px; }.top-bar { padding: 0 17px; }.balance-card, .card { padding: 16px; }.challenge h2 { font-size: 18px; }.redeem form button { padding: 0 14px; } }
 @media (min-width: 700px) { .app-shell { border-left: 1px solid #17321a; border-right: 1px solid #17321a; }.content { padding-top: 18px; } }
+
+.melon-app .watch-button:disabled { opacity: .5; cursor: default; box-shadow: none; }
+.adsgram-task { display: block; width: 100%; padding: 12px; border: 1px solid #17381d; border-radius: 14px; background: #0b2411; color: #f3f8ed; --adsgram-task-button-width: 110px; --adsgram-task-icon-size: 56px; }
+.adsgram-task [slot="reward"] { color: #f3ce3e; font-size: 14px; font-weight: 750; }
+.adsgram-task .adsgram-task-button { min-width: 100px; display: flex; align-items: center; justify-content: center; }
+.ad-fallback { margin-top: 12px; text-align: center; color: #9aac96; font-size: 14px; }
+.ad-fallback p { margin: 0 0 10px; }
+.ad-fallback > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ad-fallback button { min-height: 44px; padding: 0 14px; border: 1px solid #386c29; border-radius: 25px; background: #153a13; color: #bcf451; font-weight: 750; cursor: pointer; }
