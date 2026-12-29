@@ -16,6 +16,8 @@ import {
   IconX,
 } from "@tabler/icons-react";
 
+import { melonToUsdt, useMelonStatus } from "@/lib/melon";
+
 export function meta() {
   return [
     { title: "Profile · Melon Earn V2" },
@@ -36,6 +38,7 @@ const helpItems = [
 ];
 
 export default function ProfileRoute() {
+  const balance = useMelonStatus().data?.balance;
   const [darkMode, setDarkMode] = useState(true);
   const [message, setMessage] = useState("");
 
@@ -60,7 +63,7 @@ export default function ProfileRoute() {
           <section className="profile-account">
             <span className="account-avatar" aria-hidden="true">🍉</span>
             <div className="account-identity"><strong>BGI $LEVY</strong><span>ID 8228419622</span></div>
-            <div className="account-balance"><strong>300</strong><span>0.00000 USDT</span></div>
+            <div className="account-balance"><strong>{balance?.toLocaleString("en-US") ?? "—"}</strong><span>{balance === undefined ? "—" : melonToUsdt(balance).toFixed(5)} USDT</span></div>
           </section>
 
           <section className="profile-section">
